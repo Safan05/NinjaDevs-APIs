@@ -3,6 +3,7 @@ import bcrypt from "bcrypt"
 import signToken from "../utils/authToken.js"
 import nodemailer from "nodemailer"
 import dotenv from "dotenv"
+import jwt from "jsonwebtoken"
 dotenv.config();
 async function hashPassword(password) {
   let salt = await bcrypt.genSalt(10);
@@ -18,13 +19,9 @@ const transporter = nodemailer.createTransport({
 });
 export async function verifyEmail(req, res) {
   try {
-    console.log("Verifying email");
     const { token } = req.params;
-    console.log("Token received:", token);
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    console.log("Decoded token:", decoded);
-    const user = await userQueries.getUserByUuid(decoded.uuid);
-
+    const user = await userQueries.getUserByUuid(decoded._id);
     if (!user) {
       return res.status(404).json({ error: "User not found" });
     }
@@ -33,7 +30,7 @@ export async function verifyEmail(req, res) {
       return res.status(400).json({ error: "Already verified or invalid state" });
     }
 
-    await userQueries.updateRole(decoded.uuid, "user");
+    await userQueries.updateRole(decoded._id, "client");
     res.json({ message: "Email verified successfully!" });
   } catch (err) {
     res.status(400).json({ error: "Invalid or expired token" });
@@ -42,16 +39,94 @@ export async function verifyEmail(req, res) {
 
 
 async function sendVerificationEmail(email, token) {
-  const baseUrl = process.env.FRONTEND_URL || "http://localhost:5000";
-  const url = `${baseUrl}/auth/verify/${token}`;
-  
+  const baseUrl = process.env.BACKEND_URL || 'http://localhost:5000';
+  const hasApi = /\/api\/?$/.test(baseUrl);
+  const verifyUrl = hasApi
+    ? `${baseUrl}/auth/verify/${token}`
+    : `${baseUrl}/api/auth/verify/${token}`;
+
+  const subject = 'Verify your NinjaDevs account';
+  const text = `Welcome to NinjaDevs!\n\nPlease verify your email by visiting the link below:\n${verifyUrl}\n\nIf you did not request this, you can ignore this email.`;
+
+  const html = `<!DOCTYPE html>
+  <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <title>${subject}</title>
+      <style>
+        /* Client-safe resets */
+        body { margin:0; padding:0; background:#051f20; }
+        img { border:0; outline:none; text-decoration:none; }
+        table { border-collapse:collapse; }
+        a { text-decoration:none; }
+      </style>
+    </head>
+    <body style="background:#051f20; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, 'JetBrains Mono', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';">
+      <!-- Preview text (hidden) -->
+      <div style="display:none; max-height:0; overflow:hidden; opacity:0; visibility:hidden;">
+        Confirm your email to finish setting up your NinjaDevs account.
+      </div>
+
+      <table role="presentation" width="100%" bgcolor="#051f20">
+        <tr>
+          <td align="center" style="padding: 32px 12px;">
+            <table role="presentation" width="600" style="max-width:600px; width:100%; background:#0b2b26; border:1px solid #163832; border-radius:16px; overflow:hidden; box-shadow: 0 6px 24px rgba(0,0,0,0.35);">
+              <!-- Header Bar -->
+              <tr>
+                <td style="height:6px; background:#235347;"></td>
+              </tr>
+              <!-- Header -->
+              <tr>
+                <td style="padding: 28px 28px 0 28px;">
+                  <h1 style="margin:0; font-size:24px; line-height:1.3; color:#13f000; letter-spacing:0.4px;">Verify your email</h1>
+                  <p style="margin:10px 0 0 0; color:#daf1de; font-size:14px; line-height:1.6;">Welcome to <strong style="color:#8eb69b;">NinjaDevs</strong>! Please confirm your email address to activate your account.</p>
+                </td>
+              </tr>
+
+              <!-- CTA -->
+              <tr>
+                <td style="padding: 24px 28px;">
+                  <table role="presentation" align="left">
+                    <tr>
+                      <td>
+                        <a href="${verifyUrl}" target="_blank" style="display:inline-block; background:#235347; color:#daf1de; border:1px solid #163832; padding:12px 18px; border-radius:999px; font-weight:600; font-size:14px;">
+                          Verify Email
+                        </a>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Fallback Link -->
+              <tr>
+                <td style="padding: 0 28px 16px 28px;">
+                  <p style="margin:0; color:#8eb69b; font-size:12px; line-height:1.6;">If the button doesn’t work, copy and paste this URL into your browser:</p>
+                  <p style="margin:6px 0 0 0; word-break:break-all; font-size:12px;"><a href="${verifyUrl}" style="color:#13f000;">${verifyUrl}</a></p>
+                </td>
+              </tr>
+
+              <!-- Footer -->
+              <tr>
+                <td style="padding: 18px 28px 28px 28px; border-top:1px solid #163832;">
+                  <p style="margin:0; color:#8eb69b; font-size:12px; line-height:1.6;">If you did not request this, you can safely ignore this email.</p>
+                  <p style="margin:8px 0 0 0; color:#8eb69b; font-size:12px;">— The NinjaDevs Team</p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </body>
+  </html>`;
+
   await transporter.sendMail({
-    from: `"My App" <${process.env.EMAIL_USER}>`,
+    from: `NinjaDevs <${process.env.EMAIL_USER}>`,
     to: email,
-    subject: "Verify your email",
-    html: `<h3>Welcome!</h3>
-           <p>Please verify your email by clicking below:</p>
-           <a href="${url}">Verify Email</a>`
+    subject: subject,
+    text,
+    html,
   });
 }
 export const registerController = async (req, res) => {
@@ -66,16 +141,16 @@ export const registerController = async (req, res) => {
   try{
   let ID= await userQueries.registerUser(email, hashedPassword, name, birthdate);
   let token = signToken(ID, "none", email);
-  let verificationToken = jwt.sign({uuid: ID}, process.env.JWT_SECRET, {expiresIn: '1h'});
     res.cookie("token", token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "Lax" : "None",
+      sameSite: "None",
       path: "/",
       maxAge: 24 * 60 * 60 * 1000
     });
+  console.log("Sending verification email, token is:", token);
+  await sendVerificationEmail(email, token);
   res.status(201).json({message: "User registered successfully"});
-  await sendVerificationEmail(email,verificationToken);
   }
   catch(error){
     res.status(500).json({message: error.message});
@@ -102,11 +177,10 @@ export const loginController = async (req, res) => {
       return res.status(403).json({ message: "Please verify your email before logging in." });
     }
     const token = signToken(user.uuid, user.role, email);
-    console.log(process.env.NODE_ENV);
     res.cookie("token", token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "Lax" : "None",
+      sameSite: "None",
       path: "/",
       maxAge: 24 * 60 * 60 * 1000
     });
@@ -119,12 +193,16 @@ export const loginController = async (req, res) => {
 }
 export const logoutController = (req, res) => {
   console.log("Logging out");
+  console.log(req.cookies);
+  res.setHeader("Cache-Control", "no-store");
   res.clearCookie("token", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    path: "/"
-  });
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "None",
+  path: "/",
+});
+
+  console.log(res);
   res.status(200).json({ message: "Logout successful" });
 }
 export const getMe = (req, res) => {
@@ -137,4 +215,38 @@ export const getMe = (req, res) => {
     email:user._email,
     role:user._role
    });
+};
+
+export const getAllUsers = async (req, res) => {
+  try {
+    const users = await userQueries.getAllUsers();
+    res.status(200).json(users);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+export const updateUserRole = async (req, res) => {
+  const { id } = req.params;
+  const { role } = req.body;
+
+  if (!role) {
+    return res.status(400).json({ message: "Role is required" });
+  }
+
+  try {
+    await userQueries.updateRole(id, role);
+    res.status(200).json({ message: "User role updated successfully" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+export const deleteUser = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    await userQueries.deleteUser(id);
+    res.status(200).json({ message: "User deleted successfully" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
 };

@@ -42,3 +42,4 @@ coverage/
 
 # Optional npm cache folder
 .npm
+.vercel

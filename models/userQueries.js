@@ -43,5 +43,51 @@ class userModel {
         throw error;
       }
     }
+    async getUserByUuid(uuid) {
+      try {
+        const query = "SELECT * FROM users WHERE uuid = $1";
+        const result = await this.db.query(query, [uuid]);
+        return result.rows[0];
+      } catch (error) {
+        console.error("Error getting user by uuid:", error.message);
+        throw error;
+      }
+    }
+    async updateRole(uuid, role) {
+      try {
+        const query = "UPDATE users SET role = $1 WHERE uuid = $2";
+        await this.db.query(query, [role, uuid]);
+        console.log("User role updated successfully");
+      } catch (error) {
+        console.error("Error updating user role:", error.message);
+        throw error;
+      }
+    }
+    async getAllUsers() {
+      try {
+        const query = "SELECT * FROM users";
+        const result = await this.db.query(query);
+        return result.rows.map(row => ({
+          uuid: row.uuid,
+          email: row.email,
+          name: row.name,
+          birthdate: row.birthdate,
+          role: row.role
+        }));
+      } catch (error) {
+        console.error("Error getting all users:", error.message);
+        throw error;
+      }
+    }
+    async deleteUser(id){
+      try {
+        const query = "DELETE FROM users WHERE uuid = $1";
+        await this.db.query(query, [id]);
+        console.log("User deleted successfully");
+      } catch (error) {
+        console.error("Error deleting user:", error.message);
+        throw error;
+      }
+    }
 }
 export default new userModel(db);

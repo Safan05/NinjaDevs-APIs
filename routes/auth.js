@@ -15,7 +15,7 @@ import authMiddleware from '../middlewares/authMiddleware.js';
  * @required name, email, password, birthdate (in body)
  */
 authRouter.post('/register', registerController);
-
+// localhost:5000/api/auth/register 
 /**
  * @route POST /login
  * @name Login User
@@ -39,5 +39,11 @@ authRouter.get('/logout', logoutController);
  * @required token (in URL path)
  */
 authRouter.get('/verify/:token', verifyEmail);
+/**
+ * @route GET /me
+ * @name Get Current User
+ * @description Get details of the currently authenticated user
+ * @requires token (in cookies)
+ */
 authRouter.get('/me', authMiddleware, getMe);
 export default authRouter;

@@ -1,0 +1,11 @@
+import express from 'express';
+import adminAuthorize from '../middlewares/adminAuthorizre.js';
+import authToken from '../middlewares/authMiddleware.js';
+import { getAllUsers,updateUserRole,deleteUser } from '../controllers/authController.js';
+const adminRouter = express.Router();
+adminRouter.use(authToken);
+adminRouter.use(adminAuthorize);
+adminRouter.get('/users', getAllUsers);
+adminRouter.patch('/users/:id', updateUserRole);
+adminRouter.delete('/users/:id', deleteUser);
+export default adminRouter;

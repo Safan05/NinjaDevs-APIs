@@ -15,6 +15,9 @@ process.on("unhandledRejection",(exception)=>{console.log("Rejection !")});  // 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// front --> http req --> backend --> handling --> http res --> front
+// http
+
 const app = express();
 const frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173"; // your frontend
 console.log("Frontend URL:", frontendUrl);
@@ -25,11 +28,11 @@ app.use(cors({
 app.use(express.json());
 app.use(cookieParser());
 app.use(helmet());
-app.use(rateLimit({
+/*app.use(rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 100, // limit each IP to 100 requests per windowMs
 }));
-
+*/
 // Swagger setup
 const swaggerDocument = YAML.load(path.join(__dirname, 'swagger.yaml'));
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
