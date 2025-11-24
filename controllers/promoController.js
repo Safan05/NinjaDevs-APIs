@@ -4,11 +4,15 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 export const applyPromoCode = async (req, res) => {
-  const { promoCode } = req.body;
+  const { promoCode, email } = req.body;
   const userUuid = req.user?._id; // from authMiddleware
 
   if (!promoCode) {
     return res.status(400).json({ message: 'Promo code is required.' });
+  }
+
+  if (!email) {
+    return res.status(400).json({ message: 'Email is required.' });
   }
 
   if (!userUuid) {
@@ -40,8 +44,8 @@ export const applyPromoCode = async (req, res) => {
     // 5. Increment usage count
     await promoQueries.incrementPromoUsage(promo.id);
 
-    // 6. Send confirmation email
-    await sendPromoConfirmationEmail(req.user._email, promo.code, promo.discount_percentage);
+    // 6. Send confirmation email to the provided email address
+    await sendPromoConfirmationEmail(email, promo.code, promo.discount_percentage);
 
     res.status(200).json({
       message: 'Promo code applied successfully! Check your email.',
@@ -174,7 +178,7 @@ async function sendPromoConfirmationEmail(email, code, discount) {
               </tr>
               <tr>
                 <td style="padding: 0 28px 24px 28px; color:#8eb69b; font-size:12px; line-height:1.6;">
-                  <p style="margin:0;">This discount will be automatically applied when you place your next order with us. If you have any questions, feel free to reply to this email.</p>
+                  <p style="margin:0;">This discount will be automatically applied when you place your next order with us just confirm by sending a screenshot on the first meeting. If you have any questions, feel free to reply to this email.</p>
                   <p style="margin:8px 0 0 0;">— The NinjaDevs Team</p>
                 </td>
               </tr>
