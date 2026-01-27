@@ -1,6 +1,7 @@
 import express from 'express';
 import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
+import contactModel from '../models/contactQueries.js';
 dotenv.config();
 
 const contactRouter = express.Router();
@@ -15,12 +16,30 @@ function esc(str = '') {
 }
 
 contactRouter.post('/', async (req, res) => {
-    const { name, email, message, subject, whatsapp, budget } = req.body || {};
+    const { name, email, message, subject, whatsapp, budget, subscribed } = req.body || {};
     if (!name || !email || !message || !subject || !whatsapp || !budget) {
         return res.status(400).json({ message: 'All fields are required!' });
     }
 
+    let submissionId = null;
+
     try {
+        // Check if email already exists, only save if it's new
+        const emailExists = await contactModel.checkEmailExists(email);
+        if (!emailExists) {
+            const submission = await contactModel.saveSubmission({
+                name,
+                email,
+                whatsapp,
+                subject,
+                budget,
+                message,
+                subscribed: subscribed || false,
+                emailSent: false
+            });
+            submissionId = submission.id;
+        }
+
         const transporter = nodemailer.createTransport({
             service: 'gmail',
             auth: {
@@ -87,10 +106,63 @@ contactRouter.post('/', async (req, res) => {
             html,
         });
 
+        // Mark email as sent in database
+        if (submissionId) {
+            await contactModel.markEmailSent(submissionId);
+        }
+
         res.status(200).json({ message: "Message received! Confirmation email sent." });
     } catch (err) {
         console.error('Contact email error:', err);
+        // Data is already saved even if email fails
         res.status(500).json({ message: err.message || 'Failed to send email' });
+    }
+});
+
+// GET all submissions (admin only - you can add auth middleware later)
+contactRouter.get('/submissions', async (req, res) => {
+    try {
+        const { limit = 100, offset = 0 } = req.query;
+        const submissions = await contactModel.getAllSubmissions(parseInt(limit), parseInt(offset));
+        const total = await contactModel.getSubmissionCount();
+        res.status(200).json({ submissions, total });
+    } catch (err) {
+        console.error('Error fetching submissions:', err);
+        res.status(500).json({ message: 'Failed to fetch submissions' });
+    }
+});
+
+// GET subscribed contacts (for marketing)
+contactRouter.get('/subscribed', async (req, res) => {
+    try {
+        const contacts = await contactModel.getSubscribedContacts();
+        res.status(200).json({ contacts, count: contacts.length });
+    } catch (err) {
+        console.error('Error fetching subscribed contacts:', err);
+        res.status(500).json({ message: 'Failed to fetch subscribed contacts' });
+    }
+});
+
+// GET all unique emails (for marketing)
+contactRouter.get('/emails', async (req, res) => {
+    try {
+        const contacts = await contactModel.getAllUniqueEmails();
+        res.status(200).json({ contacts, count: contacts.length });
+    } catch (err) {
+        console.error('Error fetching emails:', err);
+        res.status(500).json({ message: 'Failed to fetch emails' });
+    }
+});
+
+// DELETE a submission
+contactRouter.delete('/submissions/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        await contactModel.deleteSubmission(id);
+        res.status(200).json({ message: 'Submission deleted successfully' });
+    } catch (err) {
+        console.error('Error deleting submission:', err);
+        res.status(500).json({ message: 'Failed to delete submission' });
     }
 });
 
